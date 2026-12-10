@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Sequence
+from decimal import ROUND_HALF_EVEN, Context, Decimal, InvalidOperation, Overflow
 from typing import NoReturn
 
 from ._deadline import Deadline
@@ -25,7 +26,7 @@ FAILED = 125
 CANNOT_INVOKE = 126
 NOT_FOUND = 127
 INTERRUPTED = 130
-_UNITS = {"s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0}
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _MAX_WAIT = 86_400.0  # one day fits the millisecond timeout used on Windows
 _NONZERO = re.compile(r"[1-9]")
 _NUMBER = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|inf(?:inity)?", re.I)
@@ -36,12 +37,32 @@ def parse_duration(text: str) -> float:
     number, unit = (text[:-1], text[-1]) if text[-1:] in _UNITS else (text, "s")
     if not _NUMBER.fullmatch(number):
         raise ValueError("invalid duration")
-    seconds = float(number) * _UNITS[unit]
-    if math.isinf(seconds) and not number.lower().startswith("inf"):
-        raise ValueError("invalid duration")
-    if seconds == 0.0 and _NONZERO.search(number.lower().partition("e")[0]):
+    folded = number.lower()
+    if folded in {"inf", "infinity"}:
+        return math.inf
+    mantissa = folded.partition("e")[0]
+    if not _NONZERO.search(mantissa):
+        return 0.0
+    seconds = float(number) if unit == "s" else _scale_seconds(number, unit, len(mantissa))
+    if seconds == 0.0 or not math.isfinite(seconds):
         raise ValueError("invalid duration")
     return seconds
+
+
+def _scale_seconds(number: str, unit: str, digits: int) -> float:
+    # Each integer factor has at most five digits. Keep the product exact until
+    # converting to float so a subnormal mantissa does not lose time prematurely.
+    context = Context(
+        prec=digits + 5,
+        rounding=ROUND_HALF_EVEN,
+        Emin=-999_999,
+        Emax=999_999,
+        traps=[InvalidOperation, Overflow],
+    )
+    try:
+        return float(context.multiply(Decimal(number, context=context), _UNITS[unit]))
+    except (InvalidOperation, Overflow):
+        raise ValueError("invalid duration") from None
 
 
 class _Parser(argparse.ArgumentParser):

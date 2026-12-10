@@ -36,7 +36,8 @@ Release candidate dated 2026-12-10. This date does not record publication to PyP
 - When the deadline clips the initial sleep, sync and async waits continue until a
   coarse clock observes expiry, even if the settling requests exceed the initial step.
 - Long malformed numeric durations parse without quadratic repeated-digit backtracking.
-  Numeric underflow and overflow are rejected instead of disabling the CLI limit.
+  Unit conversion rounds once, after scaling to seconds. Only then are numeric
+  underflow and overflow rejected, rather than disabling the CLI limit.
   Large finite budgets are enforced without overflowing a Windows process wait.
 - `timeout()` never returns the unbounded sentinel for a finite expiry, even when
   subtracting the clock overflows. `split()` rejects text, raw bytes and non-sequence

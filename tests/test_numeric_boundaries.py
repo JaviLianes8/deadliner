@@ -4,6 +4,8 @@ import math
 import os
 import subprocess
 import sys
+from decimal import ROUND_DOWN, localcontext
+from fractions import Fraction
 from pathlib import Path
 from types import TracebackType
 
@@ -15,7 +17,7 @@ from deadliner._cli import main, parse_duration
 from conftest import FakeClock
 
 
-@pytest.mark.parametrize("text", ["1e-9999", "0.001e-9999m", "1e309", "1e308d"])
+@pytest.mark.parametrize("text", ["1e-9999", "0.001e-9999m", "41e-327m", "1e309", "1e308d"])
 def test_unrepresentable_numeric_duration_never_disables_the_limit(text: str) -> None:
     with pytest.raises(SystemExit) as result:
         main([text, sys.executable, "-S", "-c", "pass"])
@@ -29,6 +31,30 @@ def test_literal_zero_keeps_its_documented_meaning(text: str) -> None:
 
 def test_representable_positive_subnormal_remains_positive() -> None:
     assert parse_duration("5e-324") == math.ulp(0.0)
+
+
+@pytest.mark.parametrize(
+    ("number", "unit", "factor"),
+    [
+        ("1e-325", "d", 86_400),
+        ("1e-323", "d", 86_400),
+        ("1e-324", "m", 60),
+        ("42e-327", "m", 60),
+        ("4e-326", "h", 3_600),
+        ("0.03", "m", 60),
+        ("0.07", "h", 3_600),
+        ("0.07", "d", 86_400),
+    ],
+)
+def test_unit_conversion_rounds_once_to_the_exact_rational_oracle(
+    number: str, unit: str, factor: int
+) -> None:
+    expected = float(Fraction(number) * factor)
+    assert 0.0 < expected < math.inf
+    with localcontext() as context:
+        context.prec = 2
+        context.rounding = ROUND_DOWN
+        assert parse_duration(number + unit) == expected
 
 
 def test_large_finite_budget_runs_a_real_cli_child_with_its_own_exit_status() -> None:

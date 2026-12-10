@@ -172,9 +172,10 @@ deadliner [--version] DURATION [--] COMMAND [ARG ...]
 
 Durations accept nonnegative decimal seconds, scientific notation, `inf` or
 `infinity` (case insensitive), optionally followed by lowercase `s`, `m`, `h`, `d`.
-An explicit zero or infinity disables the limit. Numeric durations that round to
-zero despite a nonzero mantissa, or overflow to infinity, are invalid. Large
-representable durations use bounded waits against the same deadline. Signs,
+An explicit zero or infinity disables the limit. Unit factors are applied before
+rounding once to float seconds. A nonzero numeric duration that rounds to zero
+seconds or overflows to infinity is invalid. Large representable durations use
+bounded waits against the same deadline. Signs,
 whitespace, hexadecimal, and digit separators are refused. This grammar is intentionally narrower than GNU timeout's.
 Exit statuses: 124 timeout, 125 invalid arguments, 126 cannot invoke, 127 not found,
 130 keyboard interruption, otherwise the child's status (128 plus signal number
