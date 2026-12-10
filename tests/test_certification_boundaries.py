@@ -14,9 +14,16 @@ from deadliner import Deadline, DeadlineExceeded
 from conftest import FakeClock
 
 
-@pytest.mark.parametrize("weights", [["1", "2"], [b"1", b"2"], [bytearray(b"1")]])
+@pytest.mark.parametrize(
+    "weights",
+    [
+        pytest.param(["1", "2"], id="text"),
+        pytest.param([b"1", b"2"], id="bytes"),
+        pytest.param([bytearray(b"1")], id="bytearray"),
+    ],
+)
 def test_split_does_not_convert_text_weights_to_numbers(weights: object) -> None:
-    with pytest.raises(ValueError, match="finite number"):
+    with pytest.raises(TypeError, match="weights must be numeric"):
         Deadline(10).split(weights)  # type: ignore[arg-type]
 
 

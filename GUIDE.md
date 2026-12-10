@@ -159,8 +159,9 @@ normal public operations have concrete or generic result types.
 
 ## Errors and CLI
 
-Invalid NaN time values, empty or invalid weights, and nonpositive polling intervals
-raise `ValueError`; invalid argument types raise `TypeError`. Numeric values too
+Invalid NaN time values, empty weight sequences, out-of-range numeric weights, and
+nonpositive polling intervals raise `ValueError`. Invalid argument types, including
+text or raw bytes within a weight sequence, raise `TypeError`. Numeric values too
 large for conversion may raise `OverflowError`. Callback and awaitable errors
 propagate. Supplied labels and command arguments are not echoed in library-generated
 error messages. Do not put secrets in the explicit `step` attribute when logging it.

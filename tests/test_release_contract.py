@@ -70,7 +70,7 @@ def test_cli_usage_errors_do_not_echo_inputs(
 
 
 def test_invalid_weights_do_not_echo_values(fake: FakeClock) -> None:
-    with pytest.raises(ValueError) as info:
+    with pytest.raises(TypeError) as info:
         fake.deadline(1).split(["secret-token"])  # type: ignore[list-item]
     assert "secret-token" not in str(info.value)
 

@@ -53,7 +53,7 @@ def _shares(parts: int | Sequence[float]) -> Iterator[tuple[_Ratio, _Ratio]]:
         weights = []
         for weight in parts:
             if isinstance(weight, (str, bytes, bytearray)):
-                raise ValueError
+                raise TypeError("weights must be numeric")
             weights.append(float(weight))
     except (ValueError, OverflowError):
         raise ValueError("every weight must be a finite number above zero") from None
