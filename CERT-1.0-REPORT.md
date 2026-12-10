@@ -100,3 +100,17 @@ The reference hashes matched; six separate mutations on the behaviorally identic
 code at `cb349ae81073fcde9dd5a0fb779a75e60ca8509b` all failed targeted tests.
 This final verdict record changes only the certification report, which is not
 shipped in either distribution. The read-only registry check still found no 1.0.0.
+
+## Windows boundary checkpoint
+
+- [x] Reproduced the finite command timeout, underflow/overflow and split input
+  defects on CPython 3.13 for Windows before changing the implementation.
+- [x] Added regressions and corrected finite waits, numeric CLI bounds, finite
+  timeout saturation and split input validation.
+- [ ] Rerun full source, packaging and mutation gates on the corrected candidate.
+- [ ] Fresh independent QA lenses and final reviewer on the corrected candidate.
+- [ ] Final guard, merge, and publication through the release queue.
+
+Earlier passing verdicts above are historical and do not certify these later code
+changes. A clean interpreter and a real subprocess reproduced the Windows wait
+failure.

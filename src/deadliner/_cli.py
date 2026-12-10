@@ -9,6 +9,7 @@ status (128 plus the signal number when a signal killed it, 130 on Ctrl+C).
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import subprocess
 import sys
@@ -25,6 +26,8 @@ CANNOT_INVOKE = 126
 NOT_FOUND = 127
 INTERRUPTED = 130
 _UNITS = {"s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0}
+_MAX_WAIT = 86_400.0  # one day fits the millisecond timeout used on Windows
+_NONZERO = re.compile(r"[1-9]")
 _NUMBER = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|inf(?:inity)?", re.I)
 
 
@@ -33,7 +36,12 @@ def parse_duration(text: str) -> float:
     number, unit = (text[:-1], text[-1]) if text[-1:] in _UNITS else (text, "s")
     if not _NUMBER.fullmatch(number):
         raise ValueError("invalid duration")
-    return float(number) * _UNITS[unit]
+    seconds = float(number) * _UNITS[unit]
+    if math.isinf(seconds) and not number.lower().startswith("inf"):
+        raise ValueError("invalid duration")
+    if seconds == 0.0 and _NONZERO.search(number.lower().partition("e")[0]):
+        raise ValueError("invalid duration")
+    return seconds
 
 
 class _Parser(argparse.ArgumentParser):
@@ -74,6 +82,26 @@ def _split_argv(argv: list[str]) -> tuple[list[str], list[str]]:
     return argv, []
 
 
+def _run_command(command: list[str], deadline: Deadline) -> int:
+    timeout = deadline.timeout()
+    if timeout is None or timeout <= _MAX_WAIT:
+        return subprocess.run(command, timeout=timeout, check=False).returncode
+
+    # An oversized Windows wait can time out immediately when converted to milliseconds.
+    # Limit each wait, not the command's total budget, and recheck the same deadline.
+    with subprocess.Popen(command) as child:
+        try:
+            while True:
+                try:
+                    return child.wait(timeout=deadline.timeout(_MAX_WAIT))
+                except subprocess.TimeoutExpired:
+                    if deadline.expired:
+                        raise
+        except BaseException:
+            child.kill()
+            raise
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI with ``argv`` (default: ``sys.argv[1:]``) and return the exit status."""
     parser = _parser()
@@ -83,9 +111,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("missing COMMAND")
     deadline = Deadline.never() if args.duration == 0.0 else Deadline(args.duration)
     try:
-        status = subprocess.run(command, timeout=deadline.timeout(), check=False).returncode
+        status = _run_command(command, deadline)
     except KeyboardInterrupt:
-        return INTERRUPTED  # subprocess.run has already killed the child
+        return INTERRUPTED  # the command runner has already killed the child
     except subprocess.TimeoutExpired:
         print(f"deadliner: command timed out after {args.duration:g}s", file=sys.stderr)
         return TIMED_OUT

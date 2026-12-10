@@ -104,7 +104,8 @@ class Deadline(_Waits):
     def split(self: _D, parts: int | Sequence[float]) -> Iterator[_D]:
         """Iterate over per-step deadlines that share this budget.
 
-        ``parts`` is a step count (equal shares) or a sequence of positive weights.
+        ``parts`` is a step count (equal shares) or a non-text sequence of positive
+        weights. Convert an iterable of weights to a list before passing it in.
         Each step's deadline is computed when the iterator reaches it, from the time
         then left, so time an early step does not use rolls over to the later ones.
         The last step always ends exactly at this deadline.

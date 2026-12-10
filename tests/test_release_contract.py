@@ -79,7 +79,8 @@ def test_duration_parser_handles_large_bad_numbers() -> None:
     for text in ["9" * 100000 + "x", "9" * 100000 + ".x", "1e" + "9" * 100000 + "x"]:
         with pytest.raises(ValueError, match=r"^invalid duration$"):
             parse_duration(text)
-    assert math.isinf(parse_duration("9" * 100000))
+    with pytest.raises(ValueError, match=r"^invalid duration$"):
+        parse_duration("9" * 100000)
 
 
 def test_expired_wait_retrieves_an_existing_failed_future() -> None:

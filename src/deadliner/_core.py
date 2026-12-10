@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 import time
 from typing import TypeVar, overload
 
@@ -65,7 +66,9 @@ class _Core:
 
     @property
     def remaining(self) -> float:
-        """Seconds left before expiry, never below zero (``inf`` when infinite).
+        """Seconds left before expiry, never below zero.
+
+        ``inf`` means an infinite deadline or an overflowing float subtraction.
 
         >>> from deadliner import Deadline
         >>> Deadline(-1, clock=lambda: 0.0).remaining
@@ -115,7 +118,9 @@ class _Core:
         """The ``timeout=`` value to hand a blocking stdlib call. Never negative.
 
         Returns the seconds left, at most ``cap`` when given, and ``0.0`` once
-        expired. An infinite deadline with no cap returns ``unbounded``: the default
+        expired. If subtraction overflows despite finite expiry, the result is
+        capped at the largest finite float.
+        An infinite deadline with no cap returns ``unbounded``: the default
         ``None`` suits ``queue.Queue.get``, ``subprocess.run`` and
         ``socket.settimeout``; pass ``unbounded=-1`` for ``threading.Lock.acquire``.
         Note that ``socket.settimeout(0.0)`` switches to non-blocking mode, so call
@@ -130,7 +135,9 @@ class _Core:
         left = self.remaining
         if cap is not None:
             left = min(left, max(0.0, cap))
-        return unbounded if left == math.inf else left
+        if left == math.inf:
+            return unbounded if self.infinite else sys.float_info.max
+        return left
 
     def _span(self, step: float) -> float:
         if math.isnan(step):

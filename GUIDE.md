@@ -34,8 +34,11 @@ Import public names from `deadliner`; underscore modules are implementation deta
 Zero and negative budgets are already expired. Positive infinity means no expiry;
 negative infinity means already expired. NaN is refused. Calculations use Python
 float precision, so a tiny budget may round to zero on a large clock reading.
-An infinite timeout returns the exact `unbounded` object. A negative cap means zero;
-a positive infinite cap leaves the deadline unchanged.
+Only an infinite deadline without a finite cap returns the exact `unbounded` object.
+If subtraction of finite clock values overflows, `remaining` can be infinite but
+`timeout()` returns no more than the largest finite float. Pass a finite `cap` within
+the receiving API's limits; a negative cap means zero and a positive infinite cap
+leaves the deadline unchanged.
 
 `check` and `wait_for` errors carry `step` (the full supplied label) and `overrun`
 (nonnegative seconds late). Labels are omitted from messages to keep credentials
@@ -77,7 +80,9 @@ lock.release()
 
 `child(seconds)` ends at the earlier of the parent's expiry and now plus seconds.
 `split(parts)` accepts a positive integer count (not bool) or a nonempty sequence
-of positive finite weights. Validation is eager; deadlines are generated lazily.
+of positive finite weights. Text and raw bytes are not weights; pass a list for a
+finite generator or other non-sequence iterable. Validation is eager; deadlines
+are generated lazily.
 Each share uses the time left when requested, so unused time rolls forward. The
 last share ends exactly at the parent. An expired parent gives expired shares;
 an infinite parent gives infinite shares. Complementary weighted ratios keep a representable tail when the leading share
@@ -157,8 +162,10 @@ deadliner [--version] DURATION [--] COMMAND [ARG ...]
 
 Durations accept nonnegative decimal seconds, scientific notation, `inf` or
 `infinity` (case insensitive), optionally followed by lowercase `s`, `m`, `h`, `d`.
-Zero disables the limit. Signs, whitespace, hexadecimal, and digit separators are
-refused. This grammar is intentionally narrower than GNU timeout's.
+An explicit zero or infinity disables the limit. Numeric durations that round to
+zero despite a nonzero mantissa, or overflow to infinity, are invalid. Large
+representable durations use bounded waits against the same deadline. Signs,
+whitespace, hexadecimal, and digit separators are refused. This grammar is intentionally narrower than GNU timeout's.
 Exit statuses: 124 timeout, 125 invalid arguments, 126 cannot invoke, 127 not found,
 130 keyboard interruption, otherwise the child's status (128 plus signal number
 for a negative subprocess return code). Options after DURATION belong to the child.

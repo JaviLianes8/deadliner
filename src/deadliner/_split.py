@@ -30,6 +30,8 @@ def _shares(parts: int | Sequence[float]) -> Iterator[tuple[float, float]]:
         if parts < 1:
             raise ValueError("parts must be at least 1")
         return _equal_shares(parts)
+    if isinstance(parts, (str, bytes, bytearray)) or not isinstance(parts, Sequence):
+        raise TypeError("parts must be an int or a non-text sequence of weights")
     try:
         weights = [float(w) for w in parts]
     except (ValueError, OverflowError):
