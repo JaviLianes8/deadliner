@@ -171,7 +171,7 @@ deadliner [--version] DURATION [--] COMMAND [ARG ...]
 ```
 
 Durations accept nonnegative decimal seconds, scientific notation, `inf` or
-`infinity` (case insensitive), optionally followed by lowercase `s`, `m`, `h`, `d`.
+`infinity` (ASCII case insensitive), optionally followed by lowercase `s`, `m`, `h`, `d`.
 An explicit zero or infinity disables the limit. Unit factors are applied before
 rounding once to float seconds. A nonzero numeric duration that rounds to zero
 seconds or overflows to infinity is invalid. Large representable durations use

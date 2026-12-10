@@ -80,6 +80,40 @@ def test_large_finite_budget_runs_a_real_cli_child_with_its_own_exit_status() ->
     assert result.returncode == 7
 
 
+@pytest.mark.parametrize("text", ["\u0131nf", "\u0130nfinity", "inf\u0131nity"])
+def test_non_ascii_infinity_spellings_are_invalid(text: str, tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    started = tmp_path / "child-started"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-S",
+            "-m",
+            "deadliner",
+            text,
+            "--",
+            sys.executable,
+            "-S",
+            "-c",
+            "from pathlib import Path; import sys; Path(sys.argv[1]).touch()",
+            str(started),
+        ],
+        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        cwd=root,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 125
+    assert not started.exists()
+    with pytest.raises(ValueError, match="invalid duration"):
+        parse_duration(text)
+
+
+@pytest.mark.parametrize("text", ["Inf", "INFINITY", "iNfInItYm"])
+def test_ascii_case_insensitive_infinity_remains_explicit(text: str) -> None:
+    assert parse_duration(text) == math.inf
+
+
 def test_finite_expiry_with_unrepresentable_remainder_is_not_unbounded() -> None:
     biggest = sys.float_info.max
     deadline = Deadline.at(biggest, clock=lambda: -biggest)

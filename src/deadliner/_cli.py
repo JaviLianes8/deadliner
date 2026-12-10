@@ -29,7 +29,9 @@ INTERRUPTED = 130
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _MAX_WAIT = 86_400.0  # one day fits the millisecond timeout used on Windows
 _NONZERO = re.compile(r"[1-9]")
-_NUMBER = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|inf(?:inity)?", re.I)
+_NUMBER = re.compile(
+    r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|inf(?:inity)?", re.ASCII | re.I
+)
 
 
 def parse_duration(text: str) -> float:

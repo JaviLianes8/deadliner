@@ -39,6 +39,7 @@ Release candidate dated 2026-12-10. This date does not record publication to PyP
   Unit conversion rounds once, after scaling to seconds. Only then are numeric
   underflow and overflow rejected, rather than disabling the CLI limit.
   Large finite budgets are enforced without overflowing a Windows process wait.
+  Only ASCII letters are accepted in the explicit infinity literal.
 - `timeout()` never returns the unbounded sentinel for a finite expiry, even when
   subtracting the clock overflows. `split()` rejects text, raw bytes and non-sequence
   iterables; convert finite iterables to lists before passing them as weights.
