@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections.abc import Awaitable
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 if TYPE_CHECKING:
     from ._core import _Core as Deadline
@@ -16,12 +16,17 @@ _T = TypeVar("_T")
 
 
 async def sleep_async(deadline: Deadline, step: float) -> float:
-    """Await up to ``step`` seconds, never past ``deadline``; return the span slept."""
-    nap = deadline._async_sleep or asyncio.sleep
+    """Clip the initial wait; return the total seconds requested from the sleeper.
+
+    A clipped wait settles until the clock observes expiry. Settling and scheduling
+    can exceed the requested step or the absolute deadline.
+    """
+    nap = asyncio.sleep if deadline._async_sleep is None else deadline._async_sleep
     span = deadline._span(step)
+    truncated = span < step
     if span > 0.0:
         await nap(span)
-        while span < step and not deadline.expired:
+        while truncated and not deadline.expired:
             extra = deadline._settle()
             await nap(extra)
             span += extra
@@ -37,9 +42,16 @@ async def wait_for(deadline: Deadline, awaitable: Awaitable[_T], step: str | Non
     was being cancelled. Cancelling the caller cancels the awaitable too. As with
     :func:`asyncio.wait_for`, work that ignores cancellation delays the error.
     """
+    if isinstance(awaitable, asyncio.Future):
+        if awaitable is asyncio.current_task():
+            raise RuntimeError("wait_for cannot await the current task")
+        if not awaitable.done() and awaitable.get_loop() is not asyncio.get_running_loop():
+            raise RuntimeError("wait_for cannot await a pending Future from a different event loop")
     if deadline.expired:
         _discard(awaitable)
         raise deadline._exceeded(step)
+    if isinstance(awaitable, asyncio.Future) and awaitable.done():
+        return cast("_T", awaitable.result())
     task = asyncio.ensure_future(awaitable)
     try:
         done, _ = await asyncio.wait({task}, timeout=deadline.timeout())
@@ -67,5 +79,8 @@ def _discard(awaitable: Awaitable[object]) -> None:
     if inspect.iscoroutine(awaitable):
         awaitable.close()
     elif isinstance(awaitable, asyncio.Future):
-        awaitable.cancel()
-        awaitable.add_done_callback(_retrieve)
+        if awaitable.done():
+            _retrieve(awaitable)
+        else:
+            awaitable.cancel()
+            awaitable.add_done_callback(_retrieve)

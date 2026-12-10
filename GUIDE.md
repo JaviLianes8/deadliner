@@ -80,7 +80,10 @@ lock.release()
 of positive finite weights. Validation is eager; deadlines are generated lazily.
 Each share uses the time left when requested, so unused time rolls forward. The
 last share ends exactly at the parent. An expired parent gives expired shares;
-an infinite parent gives infinite shares. Extremely small ratios can round to zero.
+an infinite parent gives infinite shares. Complementary weighted ratios keep a representable tail when the leading share
+rounds to one. Extremely small ratios can still round to zero.
+Integer counts need not fit in a float. Finite endpoints can span both extremes
+of the clock range even if their difference cannot be represented as a float.
 Weighted splitting uses linear time and memory; integer splitting uses constant
 memory. Derived deadlines share clock and sleep callbacks and restart elapsed time.
 
@@ -119,8 +122,11 @@ not replace its timers. It accepts cancellation as cooperative: work that ignore
 cancellation can delay completion indefinitely. Errors from work propagate unchanged,
 including its own `TimeoutError`. Cleanup errors after deadline cancellation are
 chained to `DeadlineExceeded`. Cancelling the caller cancels the work; cleanup may
-finish later. Already-expired waits close coroutine objects or cancel futures without
-starting them; arbitrary custom awaitables have no generic disposal operation.
+finish later. A pending Future owned by another loop or the current task itself
+raises `RuntimeError` without cancelling it. Already-expired waits close coroutine
+objects, cancel pending Futures owned by the active loop or retrieve completed
+Future outcomes without scheduling callbacks (including on closed loops).
+Arbitrary custom awaitables have no generic disposal operation.
 
 On Python 3.11+, `asyncio.timeout(deadline.timeout())` can bound a whole async block.
 `asyncio.timeout_at(deadline.when)` is appropriate only when the loop clock and the

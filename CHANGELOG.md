@@ -6,7 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-11-03
+## [1.0.0] - 2026-12-10
+
+Release candidate dated 2026-12-10. This date does not record publication to PyPI.
 
 ### Stable
 
@@ -24,8 +26,15 @@ All notable changes to this project are documented here. The format follows
   and OS error text; usage errors give a fixed help hint. Invalid durations are not echoed.
 - Weighted splitting avoids overflow of finite weight sums and preserves tiny suffixes.
   The final split deadline is exactly the parent expiry, without rounding drift.
+  Counts larger than the float range stay lazy; deadlines at opposite finite clock
+  extremes split without overflowing their difference. Large leading weights
+  no longer erase representable time for the remaining steps.
 - Errors from cancelled work are retrieved when the caller leaves during cleanup and
-  when an expired wait discards a completed future.
+  when an expired wait discards a completed future, even if its loop is closed.
+- Pending Futures from other event loops and self-waits raise `RuntimeError` without
+  cancelling the Future or current task. Falsey async sleep callbacks are retained.
+- When the deadline clips the initial sleep, sync and async waits continue until a
+  coarse clock observes expiry, even if the settling requests exceed the initial step.
 - Long malformed numeric durations parse without quadratic repeated-digit backtracking.
 
 ### Added

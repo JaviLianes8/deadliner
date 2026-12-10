@@ -16,20 +16,22 @@ class _Waits(_Core):
     """Waiting methods inherited by Deadline."""
 
     def sleep(self, step: float) -> float:
-        """Sleep up to ``step`` seconds, never past the deadline.
+        """Request up to ``step`` seconds, clipping the initial sleep to the deadline.
 
         Returns the seconds asked of the sleep function, zero once expired. When the
         deadline cuts the sleep short, it returns only once :attr:`expired` is true,
         even on a clock coarser than the sleep (Windows before Python 3.13).
+        Settling and operating-system scheduling may add delay.
 
         >>> from deadliner import Deadline
         >>> Deadline(0, clock=lambda: 0.0).sleep(5)
         0.0
         """
         span = self._span(step)
+        truncated = span < step
         if span > 0.0:
             self._sleep(span)
-            while span < step and not self.expired:
+            while truncated and not self.expired:
                 extra = self._settle()
                 self._sleep(extra)
                 span += extra
@@ -37,7 +39,8 @@ class _Waits(_Core):
 
     def sleep_until(self, when: float) -> float:
         """Sleep until absolute time ``when`` on the deadline's clock or the deadline,
-        whichever comes first. Returns the seconds slept.
+        whichever comes first. Returns the total seconds requested from the sleep
+        callback; actual elapsed time may differ.
 
         >>> from deadliner import Deadline
         >>> Deadline(0, clock=lambda: 0.0).sleep_until(5)
@@ -66,7 +69,11 @@ class _Waits(_Core):
         return True
 
     async def sleep_async(self, step: float) -> float:
-        """Async :meth:`sleep`: await up to ``step`` seconds, never past the deadline.
+        """Async :meth:`sleep`: clip the initial wait to the deadline.
+
+        Return the total seconds requested from the async sleeper. When clipped,
+        wait until the clock observes expiry. Settling and scheduling may add
+        delay beyond the original request or absolute deadline.
 
         >>> import asyncio
         >>> from deadliner import Deadline
@@ -78,8 +85,10 @@ class _Waits(_Core):
     async def wait_for(self, awaitable: Awaitable[_T], step: str | None = None) -> _T:
         """Await ``awaitable``; cancel it and raise :class:`DeadlineExceeded` on expiry.
 
-        Errors raised by the awaitable itself propagate unchanged. For a block of
-        async code use ``async with asyncio.timeout(deadline.timeout()):`` instead.
+        Errors raised by the awaitable itself propagate unchanged. A pending
+        Future from another loop, or the current task itself, raises
+        :exc:`RuntimeError` without cancelling it. Python 3.11+ code can use
+        ``async with asyncio.timeout(deadline.timeout()):`` for a whole async block.
 
         >>> import asyncio
         >>> from deadliner import Deadline

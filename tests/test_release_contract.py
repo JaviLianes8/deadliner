@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from fractions import Fraction
 
 import pytest
 
@@ -19,6 +20,16 @@ def test_weight_sums_do_not_overflow_or_lose_tiny_suffixes(weights: list[float])
     assert steps[0].when == (4.0 if len(weights) == 2 else 8.0)
     assert steps[-2].when == 4.0
     assert steps[-1].when == 8.0
+
+
+@pytest.mark.parametrize("count,expected", [(10**310, 1e-310), (10**400, 0.0)])
+def test_large_lazy_counts_do_not_overflow(count: int, expected: float) -> None:
+    assert next(Deadline(1.0, clock=lambda: 0.0).split(count)).when == expected
+
+
+def test_finite_endpoints_can_span_more_than_the_largest_float() -> None:
+    parent = Deadline.at(1e308, clock=lambda: -1e308)
+    assert [step.when for step in parent.split(2)] == [0.0, 1e308]
 
 
 def test_final_share_retains_the_exact_expiry() -> None:
@@ -73,18 +84,27 @@ def test_duration_parser_handles_large_bad_numbers() -> None:
 
 def test_expired_wait_retrieves_an_existing_failed_future() -> None:
     reported: list[object] = []
+    observed: list[BaseException | None] = []
+
+    class ObservedFuture(asyncio.Future[int]):
+        def exception(self) -> BaseException | None:
+            result = super().exception()
+            observed.append(result)
+            return result
 
     async def run() -> None:
         loop = asyncio.get_running_loop()
         loop.set_exception_handler(lambda _loop, context: reported.append(context))
-        future: asyncio.Future[int] = loop.create_future()
-        future.set_exception(ValueError("cleanup"))
+        future = ObservedFuture()
+        future.set_exception(failure)
         with pytest.raises(DeadlineExceeded):
             await Deadline(0).wait_for(future)
         await asyncio.sleep(0)
         del future
 
+    failure = ValueError("cleanup")
     asyncio.run(run())
+    assert failure in observed
     assert reported == []
 
 
@@ -119,3 +139,37 @@ def test_caller_cancelled_during_timeout_cleanup_retrieves_errors() -> None:
 
     asyncio.run(run())
     assert reported == []
+
+
+@pytest.mark.parametrize(
+    "start,parent,head,tail",
+    [
+        (-float(2**53), 0.0, float(2**53), 1.0),
+        (-1e308, 0.0, 1e308, 1.0),
+        (-1e308, 1.0, 1e308, 1.0),
+        (-1e308, 1e308, 1.0, 1.0),
+    ],
+)
+def test_heavy_share_keeps_a_representable_weighted_tail(
+    start: float, parent: float, head: float, tail: float
+) -> None:
+    deadline = Deadline.at(parent, clock=lambda: start)
+    # Anchor the oracle on expiry, computing small tails without subtracting from one.
+    remainder = (Fraction(parent) - Fraction(start)) * Fraction(tail)
+    exact = float(Fraction(parent) - remainder / (Fraction(head) + Fraction(tail)))
+    first, last = deadline.split([head, tail])
+    assert math.isclose(first.when, exact, abs_tol=1e-14)
+    assert last.when == parent
+
+
+def test_overflowing_finite_interval_keeps_a_representable_weighted_tail() -> None:
+    start, expiry, weight = -1.7e308, 2e307, float(2**53)
+    assert math.isinf(expiry - start)
+    assert 1.0 / (1.0 + 1.0 / weight) == 1.0
+
+    exact = float(Fraction(expiry) - (Fraction(expiry) - Fraction(start)) / (Fraction(weight) + 1))
+    assert exact < expiry
+    first, last = Deadline.at(expiry, clock=lambda: start).split([weight, 1.0])
+    assert abs(first.when - exact) <= math.ulp(exact)
+    assert first.when < expiry
+    assert last.when == expiry

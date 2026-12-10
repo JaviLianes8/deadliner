@@ -66,4 +66,4 @@ timeout = 300
 required_plugins = ["pytest-timeout"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "README.md", "GUIDE.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "scripts/fetch_upstream.py", "UPSTREAM-MANIFEST.json"]
+include = ["src", "tests", "README.md", "GUIDE.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "scripts/fetch_upstream.py", "scripts/release_check.py", "UPSTREAM-MANIFEST.json"]

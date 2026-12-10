@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 SOURCES = {
@@ -42,7 +43,7 @@ def main() -> None:
         (args.destination / name).write_bytes(data)
         manifest[name] = {
             "url": url,
-            "fetched": "2026-11-03",
+            "fetched": datetime.now(timezone.utc).date().isoformat(),
             "revision": url,
             "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),

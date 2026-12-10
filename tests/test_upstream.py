@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import time
+import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -74,3 +78,18 @@ def test_missing_command_matches_real_gnu_timeout() -> None:
     command = "deadliner-not-a-real-command-xyz"
     reference = subprocess.run([executable, "1", command], check=False, timeout=10)
     assert main(["1", command]) == reference.returncode == 127
+
+
+def test_fetch_manifest_reports_utc_date_of_this_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = Path(__file__).parents[1] / "scripts" / "fetch_upstream.py"
+    manifest = tmp_path / "manifest.json"
+    monkeypatch.setattr(sys, "argv", [str(script), str(tmp_path), "--manifest", str(manifest)])
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b"fixture"))
+    before = datetime.now(timezone.utc).date().isoformat()
+    runpy.run_path(str(script), run_name="__main__")
+    after = datetime.now(timezone.utc).date().isoformat()
+    rows = json.loads(manifest.read_text())
+    assert len(rows) == 5
+    assert all(row["fetched"] in {before, after} for row in rows.values())
