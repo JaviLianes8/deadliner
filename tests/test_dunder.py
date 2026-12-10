@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import copy
 import math
 import pickle
@@ -60,6 +61,17 @@ def test_pickle_keeps_the_injected_clock_and_sleep() -> None:
     restored = pickle.loads(pickle.dumps(Deadline(1.0, clock=time.perf_counter)))
     assert restored._clock is time.perf_counter
     assert restored._sleep is time.sleep
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_pickle_reuses_the_custom_sleeper_and_its_clock(
+    fake: FakeClock, asynchronous: bool
+) -> None:
+    restored = pickle.loads(pickle.dumps(fake.deadline(10)))
+    requested = asyncio.run(restored.sleep_async(0.001)) if asynchronous else restored.sleep(0.001)
+    assert requested == 0.001
+    assert restored.elapsed == 0.001
+    assert fake.slept == []  # the restored callbacks share the restored, not original, clock
 
 
 def test_pickle_fails_loudly_on_an_unpicklable_clock() -> None:

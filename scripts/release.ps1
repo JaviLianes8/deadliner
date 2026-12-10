@@ -1,28 +1,37 @@
-# Build and upload to PyPI. Run scripts/check.ps1 first.
-# The name must not already exist on PyPI; the token is read from a secret store, never git.
+# Build and validate without publishing by default. Run scripts/check.ps1 first.
+[CmdletBinding()]
+param([switch]$Upload)
+
 $ErrorActionPreference = "Stop"
-
-# Works on both Windows PowerShell 5.1 and pwsh 7 (generic catch, no PS7-only types).
-$taken = $true
+$root = Split-Path $PSScriptRoot -Parent
+$dist = Join-Path ([System.IO.Path]::GetTempPath()) ("deadliner-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $dist | Out-Null
+Push-Location $root
 try {
-    Invoke-WebRequest -UseBasicParsing "https://pypi.org/pypi/deadliner/json" | Out-Null
-} catch {
-    if ($_.Exception.Response.StatusCode.value__ -eq 404) { $taken = $false } else { throw }
-}
-if ($taken) { throw "The name 'deadliner' already exists on PyPI. Choose another before publishing." }
+    python -m build --outdir $dist
+    if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 
-$token = $env:PYPI_TOKEN
-if (-not $token -and (Test-Path "C:\secrets\pypi-token.txt")) {
-    $token = (Get-Content "C:\secrets\pypi-token.txt" -Raw).Trim()
-}
-if (-not $token) {
-    throw "No PyPI token. Set `$env:PYPI_TOKEN or save it to C:\secrets\pypi-token.txt (never commit it)."
-}
+    $wheels = @(Get-ChildItem -LiteralPath $dist -Filter "*.whl" -File)
+    $sdists = @(Get-ChildItem -LiteralPath $dist -Filter "*.tar.gz" -File)
+    if ($wheels.Count -ne 1 -or $sdists.Count -ne 1) {
+        throw "Expected one freshly built wheel and one source archive."
+    }
 
-Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
-python -m build
-python -m twine check dist/*
+    $wheel = $wheels[0].FullName
+    $sdist = $sdists[0].FullName
+    python -m twine check --strict $wheel $sdist
+    if ($LASTEXITCODE -ne 0) { throw "Twine validation failed." }
 
-$env:TWINE_USERNAME = "__token__"
-$env:TWINE_PASSWORD = $token
-try { python -m twine upload dist/* } finally { Remove-Item Env:\TWINE_PASSWORD -ErrorAction SilentlyContinue }
+    python scripts/release_check.py $wheel $sdist
+    if ($LASTEXITCODE -ne 0) { throw "Exact-version registry preflight failed." }
+
+    if ($Upload) {
+        python -m twine upload $wheel $sdist
+        if ($LASTEXITCODE -ne 0) { throw "Upload failed." }
+    } else {
+        Write-Host "Build and preflight passed. Nothing uploaded."
+    }
+} finally {
+    Pop-Location
+    Remove-Item -LiteralPath $dist -Recurse -Force
+}

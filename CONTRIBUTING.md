@@ -18,3 +18,12 @@ pip install -r requirements-dev.txt
 - One logical change per commit, imperative subject line.
 
 Open an issue first if the change is large or shifts the public API.
+
+## Release preflight
+
+`scripts/release.ps1` builds into a fresh staging directory, checks both distributions
+and checks the exact candidate version against PyPI. It does not publish by default.
+Only the maintainer should pass `-Upload`, after certification and approval, using
+the usual Twine credentials. The preflight can also run without PowerShell:
+build with `python -m build`, validate with `python -m twine check --strict dist/*`,
+then pass the new wheel and source archive paths to `python scripts/release_check.py`.
