@@ -114,3 +114,13 @@ shipped in either distribution. The read-only registry check still found no 1.0.
 Earlier passing verdicts above are historical and do not certify these later code
 changes. A clean interpreter and a real subprocess reproduced the Windows wait
 failure.
+
+### Follow-up boundary checks
+
+- [x] Reproduced nested text weights, split precision, finite pickle rebasing, and
+  pre-scheduling async deadline and clock-error findings.
+- [x] Added the two settling and coroutine disposal mutation contracts.
+- [ ] Rerun author gates and independent rounds at the corrected revision.
+
+Prior evidence remains tied to its cited revisions; it does not certify the
+corrected candidate.

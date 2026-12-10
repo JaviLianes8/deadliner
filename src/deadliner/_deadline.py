@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+import sys
 import time
 from collections.abc import Iterator, Sequence
+from fractions import Fraction
 from typing import Any, TypeVar
 
 from . import _split
@@ -127,9 +129,12 @@ class Deadline(_Waits):
     def __reduce__(self) -> tuple[Any, ...]:
         # A monotonic reading means nothing in another process, so store the time
         # left and rebase it on load, as gRPC does when it propagates a deadline.
-        args = (self._when - self._clock(), self._clock, self._sleep, self._async_sleep)
-
-        return (_restore, (type(self), *args))
+        now = self._clock()
+        delta = self._when - now
+        left: float | tuple[float, float] = delta
+        if math.isfinite(self._when) and math.isinf(delta):
+            left = (self._when, now)
+        return (_restore, (type(self), left, self._clock, self._sleep, self._async_sleep))
 
     def __copy__(self: _D) -> _D:
         return self._spawn(self._when, start=self._start)
@@ -148,8 +153,22 @@ class Deadline(_Waits):
 
 
 def _restore(
-    cls: type[Deadline], left: float, clock: Clock, sleep: Sleep, async_sleep: AsyncSleep | None
+    cls: type[Deadline],
+    left: float | tuple[float, float],
+    clock: Clock,
+    sleep: Sleep,
+    async_sleep: AsyncSleep | None,
 ) -> Deadline:
     new = object.__new__(cls)
-    _Core.__init__(new, left, clock=clock, sleep=sleep, async_sleep=async_sleep)
+    if isinstance(left, tuple):
+        # Rebase a finite span without rounding the overflowing subtraction to infinity.
+        _Core.__init__(new, 0.0, clock=clock, sleep=sleep, async_sleep=async_sleep)
+        original_end, original_now = left
+        rebased = Fraction(original_end) - Fraction(original_now) + Fraction(new._start)
+        limit = Fraction(sys.float_info.max)
+        new._when = float(min(max(rebased, -limit), limit))
+    else:
+        _Core.__init__(new, left, clock=clock, sleep=sleep, async_sleep=async_sleep)
+        if math.isfinite(left) and math.isinf(new._when):
+            new._when = math.copysign(sys.float_info.max, new._when)
     return new

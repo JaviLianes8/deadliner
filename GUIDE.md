@@ -80,13 +80,16 @@ lock.release()
 
 `child(seconds)` ends at the earlier of the parent's expiry and now plus seconds.
 `split(parts)` accepts a positive integer count (not bool) or a nonempty sequence
-of positive finite weights. Text and raw bytes are not weights; pass a list for a
-finite generator or other non-sequence iterable. Validation is eager; deadlines
+of positive finite weights. Text and raw bytes are rejected both as a sequence and
+as individual weights. Pass a list for a finite generator or other non-sequence
+iterable. Validation is eager; deadlines
 are generated lazily.
 Each share uses the time left when requested, so unused time rolls forward. The
 last share ends exactly at the parent. An expired parent gives expired shares;
 an infinite parent gives infinite shares. Complementary weighted ratios keep a representable tail when the leading share
-rounds to one. Extremely small ratios can still round to zero.
+rounds to one. Very small weighted ratios are scaled before rounding to the clock's
+float precision, so a representable share is not lost just because the ratio alone
+would underflow.
 Integer counts need not fit in a float. Finite endpoints can span both extremes
 of the clock range even if their difference cannot be represented as a float.
 Weighted splitting uses linear time and memory; integer splitting uses constant
@@ -131,6 +134,9 @@ finish later. A pending Future owned by another loop or the current task itself
 raises `RuntimeError` without cancelling it. Already-expired waits close coroutine
 objects, cancel pending Futures owned by the active loop or retrieve completed
 Future outcomes without scheduling callbacks (including on closed loops).
+If the clock shows expiry before scheduling, the coroutine is not started. If the
+clock raises before scheduling, a raw coroutine is closed and the original clock
+error is propagated; caller-owned Futures are not cancelled by that failure.
 Arbitrary custom awaitables have no generic disposal operation.
 
 On Python 3.11+, `asyncio.timeout(deadline.timeout())` can bound a whole async block.
@@ -142,6 +148,9 @@ deadline clock share a scale. Custom event loops need not do so.
 `copy.copy` and `copy.deepcopy` copy the deadline's timing state and share callbacks.
 Pickle stores the remaining budget and rebases it when loaded; elapsed restarts at
 zero. Transit/storage time is not deducted. Custom callbacks must be picklable.
+An overflowing subtraction between finite clock readings does not turn the
+deadline into an infinite one. If the rebased expiry itself lies beyond the float
+range, it is clamped to the nearest finite endpoint.
 Monotonic reference points are unspecified, so do not persist the raw `when` value.
 Derived objects retain the subclass type, but additional subclass or instance state
 is not copied or serialized. Prefer composition for stateful extensions.

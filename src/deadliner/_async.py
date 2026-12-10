@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import sys
 from collections.abc import Awaitable
+from contextlib import suppress
 from typing import TYPE_CHECKING, Any, TypeVar, cast
+
+from ._errors import exceeded
 
 if TYPE_CHECKING:
     from ._core import _Core as Deadline
@@ -47,14 +51,25 @@ async def wait_for(deadline: Deadline, awaitable: Awaitable[_T], step: str | Non
             raise RuntimeError("wait_for cannot await the current task")
         if not awaitable.done() and awaitable.get_loop() is not asyncio.get_running_loop():
             raise RuntimeError("wait_for cannot await a pending Future from a different event loop")
-    if deadline.expired:
+    try:
+        expired = deadline.expired
+        left = deadline._when - deadline._clock()
+    except BaseException:
+        # A caller-owned Future has not been scheduled by this wait. A raw
+        # coroutine must be closed without hiding the clock exception.
+        if inspect.iscoroutine(awaitable):
+            with suppress(BaseException):
+                awaitable.close()
+        raise
+    if expired or left <= 0.0:
         _discard(awaitable)
-        raise deadline._exceeded(step)
+        raise exceeded(step, max(0.0, -left))
+    timeout = None if deadline.infinite else min(left, sys.float_info.max)
     if isinstance(awaitable, asyncio.Future) and awaitable.done():
         return cast("_T", awaitable.result())
     task = asyncio.ensure_future(awaitable)
     try:
-        done, _ = await asyncio.wait({task}, timeout=deadline.timeout())
+        done, _ = await asyncio.wait({task}, timeout=timeout)
     except BaseException:
         task.cancel()
         task.add_done_callback(_retrieve)

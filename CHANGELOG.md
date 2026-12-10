@@ -41,6 +41,11 @@ Release candidate dated 2026-12-10. This date does not record publication to PyP
 - `timeout()` never returns the unbounded sentinel for a finite expiry, even when
   subtracting the clock overflows. `split()` rejects text, raw bytes and non-sequence
   iterables; convert finite iterables to lists before passing them as weights.
+  Individual weights may not be text or raw bytes either. Extreme weighted ratios
+  are scaled before rounding to avoid losing representable time.
+- Pickle rebasing keeps finite deadlines finite even when the remaining budget
+  exceeds the float range. Waits recheck the budget before scheduling and close
+  unstarted raw coroutines if reading the clock fails.
 
 ### Added
 
